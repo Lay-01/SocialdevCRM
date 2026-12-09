@@ -10,10 +10,33 @@
  */
 
 import fs from "fs";
+import os from "node:os";
 import path from "path";
+import { fileURLToPath } from "node:url";
 import env from "../config/env.js";
 
-const DATA_DIR = path.resolve(process.cwd(), "data");
+/**
+ * Writable data directory. Prefers server/data (local/Docker persistent);
+ * falls back to the OS temp dir on read-only filesystems (e.g. Vercel
+ * serverless), where persisted config is best-effort only.
+ */
+function resolveDataDir() {
+  const preferred = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../data");
+  try {
+    fs.mkdirSync(preferred, { recursive: true });
+    return preferred;
+  } catch {
+    const tmp = path.join(os.tmpdir(), "socialdevcrm-data");
+    try {
+      fs.mkdirSync(tmp, { recursive: true });
+    } catch {
+      // Neither location is writable: readConfig/writeConfig degrade gracefully.
+    }
+    return tmp;
+  }
+}
+
+const DATA_DIR = resolveDataDir();
 const STORE_FILE = path.join(DATA_DIR, "ai-provider.json");
 const TIMEOUT_MS = 60_000;
 const MAX_GENERATION_TOKENS = 4096;
@@ -21,11 +44,6 @@ const MAX_GENERATION_TOKENS = 4096;
 // API keys are never persisted to the JSON data store. Environment configuration
 // survives restarts; a key entered through the UI is kept in memory only.
 let runtimeApiKey = env.aiProvider.apiKey || "";
-
-/* Ensure the data directory exists. */
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-}
 
 /**
  * Provider registry — base URLs and headers for each supported provider.
