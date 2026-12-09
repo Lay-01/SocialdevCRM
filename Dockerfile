@@ -13,7 +13,7 @@ FROM node:20-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 COPY server/package.json server/package-lock.json ./server/
-RUN npm ci --prefix server --omit=dev
+RUN npm ci --prefix server --omit=dev && mkdir -p /app/server/data
 COPY server/src ./server/src
 COPY --from=client-build /app/client/dist ./client/dist
 # The platform injects PORT (Render/Railway/Fly); server/src/config/env.js reads it.

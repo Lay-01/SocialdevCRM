@@ -1,0 +1,35 @@
+services:
+  app:
+    build: .
+    container_name: socialdevcrm-app
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    environment:
+      - PORT=8080
+    volumes:
+      - app-data:/app/server/data
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: socialdevcrm-caddy
+    restart: unless-stopped
+    environment:
+      - DOMAIN=${DOMAIN:-:80}
+      - ACME_EMAIL=${ACME_EMAIL:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+
+volumes:
+  app-data:
+  caddy-data:
+  caddy-config:
