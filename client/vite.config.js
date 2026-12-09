@@ -5,8 +5,9 @@ import { fileURLToPath } from "node:url";
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => ({
-  // GitHub Pages serves this repo from /SocialdevCRM/; dev stays at /.
-  base: command === "build" ? "/SocialdevCRM/" : "/",
+  // Served at the domain root by the Express server in production.
+  // VITE_BASE only overrides for subpath deployments (e.g. GitHub Pages).
+  base: process.env.VITE_BASE || "/",
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

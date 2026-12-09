@@ -1,6 +1,9 @@
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import env from "./config/env.js";
 import apiRouter from "./routes/index.js";
 import { notFoundHandler } from "./middleware/notFound.js";
@@ -27,6 +30,21 @@ app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 
 // All business routes under /api
 app.use("/api", apiRouter);
+
+// Production single-service hosting: when the Vite client has been built into
+// client/dist, serve it from this same origin (so relative /api calls work
+// with no CORS split). API paths always fall through to the JSON 404 below.
+const clientDist = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../client/dist"
+);
+if (fs.existsSync(path.join(clientDist, "index.html"))) {
+  app.use(express.static(clientDist, { index: false }));
+  app.get("*", (request, response, next) => {
+    if (request.path.startsWith("/api/")) return next();
+    return response.sendFile(path.join(clientDist, "index.html"));
+  });
+}
 
 app.use(notFoundHandler);
 app.use(errorHandler);
