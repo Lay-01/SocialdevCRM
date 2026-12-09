@@ -1,0 +1,109 @@
+/* ---------------------------------------------
+   The Social Dev CRM — Design Tokens
+   Premium monochromatic dark SaaS theme:
+   near-black surfaces, charcoal cards, white text,
+   1px borders instead of shadows, grayscale only
+   (no accent colors).
+---------------------------------------------- */
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* Neutrals — remapped slate scale (dark) so every existing
+     `slate-*` utility renders correctly without touching call sites. */
+  --color-slate-50: #1a1d21;
+  --color-slate-100: #1f2327;
+  --color-slate-200: #292d32;
+  --color-slate-300: #3a3f46;
+  --color-slate-400: #777e87;
+  --color-slate-500: #a1a6ad;
+  --color-slate-600: #a1a6ad;
+  --color-slate-700: #e6e8ea;
+  --color-slate-800: #e6e8ea;
+  --color-slate-900: #ffffff;
+  --color-slate-950: #0b0d0f;
+
+  /* Brand — neutral white accent (primary actions, links, focus). */
+  --color-brand-50: #1a1d21;
+  --color-brand-100: #1f2327;
+  --color-brand-200: #292d32;
+  --color-brand-300: #3a3f46;
+  --color-brand-400: #777e87;
+  --color-brand-500: #a1a6ad;
+  --color-brand-600: #ffffff;
+  --color-brand-700: #e6e8ea;
+  --color-brand-800: #e6e8ea;
+  --color-brand-900: #e6e8ea;
+
+  /* Surfaces */
+  --color-surface: #15181b;
+  --color-elevated: #1a1d21;
+  --color-page: #0b0d0f;
+  --color-sidebar: #101214;
+  --color-hover: #25292e;
+
+  /* Borders instead of shadows */
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.35);
+  --radius-card: 0.75rem;
+}
+
+body {
+  background-color: var(--color-page);
+  color: var(--color-slate-900);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Money & metrics read better aligned */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------
+   Premium monochrome scrollbars — applied globally
+   so the page and every scroll container match.
+---------------------------------------------- */
+* {
+  scrollbar-width: thin; /* Firefox */
+  scrollbar-color: #2c2c2c transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #2a2a2a;
+  border-radius: 9999px;
+  border: 2px solid transparent; /* inset gap for a refined, thin look */
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: #3d3d3d;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Explicit utility (kept for existing call sites) — inherits the global look. */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #2c2c2c transparent;
+}
+
+/* Native dialog backdrop + option lists follow the dark theme */
+dialog::backdrop {
+  background-color: rgb(0 0 0 / 0.6);
+}
+select option {
+  background-color: var(--color-elevated);
+  color: var(--color-slate-900);
+}

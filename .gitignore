@@ -1,8 +1,8 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
-# dependencies
-/node_modules
-/.pnp
+# dependencies (any depth: root, client/, server/)
+node_modules/
+.pnp
 .pnp.*
 .yarn/*
 !.yarn/patches
@@ -30,8 +30,18 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files — secrets must never be committed (server/.env.example is the
+# committed template; re-include it explicitly)
 .env*
+!.env.example
+!.env*.example
+
+# local AI/tooling state
+.kilo/
+
+# Local AI provider configuration may contain runtime metadata; API keys are
+# supplied through server/.env and must never be committed.
+/server/data/ai-provider.json
 
 # vercel
 .vercel
@@ -39,3 +49,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# client build output
+/client/dist/
+dist/
