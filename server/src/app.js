@@ -13,7 +13,19 @@ import { errorHandler } from "./middleware/errorHandler.js";
 const app = express();
 
 // Security headers (XSS protection, content-type sniffing prevention, etc.)
-app.use(helmet());
+// workerSrc/childSrc additionally allow blob:/data: workers: the Altcha
+// widget solves its proof-of-work in a Blob-URL Web Worker, which the
+// default script-src 'self' fallback would otherwise block.
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        workerSrc: ["'self'", "blob:", "data:"],
+        childSrc: ["'self'", "blob:", "data:"],
+      },
+    },
+  })
+);
 
 // CORS locked to known client origins from environment
 app.use(
