@@ -4,7 +4,9 @@ import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // GitHub Pages serves this repo from /SocialdevCRM/; dev stays at /.
+  base: command === "build" ? "/SocialdevCRM/" : "/",
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -49,4 +51,4 @@ export default defineConfig({
     },
     chunkSizeWarningLimit: 1000,
   },
-});
+}));
