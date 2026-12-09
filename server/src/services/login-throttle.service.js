@@ -89,7 +89,12 @@ export async function checkThrottle(identifier, kind) {
     .eq("identifier", identifier)
     .eq("kind", kind)
     .maybeSingle();
-  if (error) throw error;
+  if (error) {
+    // Fail open (matching the throttle middleware): a missing/unreachable
+    // login_attempts table must not block legitimate sign-in with a 500.
+    console.warn("[login-throttle] checkThrottle DB error, allowing:", error.message);
+    return { locked: false, remainingSeconds: 0, level: 0, failedCount: 0 };
+  }
 
   const state = normalizeRow(data);
   const now = nowMs();
@@ -156,7 +161,10 @@ export async function recordFailure(identifier, kind) {
     .eq("identifier", identifier)
     .eq("kind", kind)
     .maybeSingle();
-  if (readError) throw readError;
+  if (readError) {
+    console.warn("[login-throttle] recordFailure read DB error, allowing:", readError.message);
+    return { locked: false, remainingSeconds: 0, level: 0, failedCount: 0 };
+  }
 
   const current = normalizeRow(existing);
   const now = nowMs();
@@ -187,7 +195,10 @@ export async function recordFailure(identifier, kind) {
       { onConflict: "identifier, kind" }
     );
 
-  if (error) throw error;
+  if (error) {
+    console.warn("[login-throttle] recordFailure write DB error, allowing:", error.message);
+    return { locked: false, remainingSeconds: 0, level: 0, failedCount: 0 };
+  }
 
   const locked = lockoutMinutes > 0;
   return {
@@ -217,7 +228,9 @@ export async function resetThrottle(identifier, kind) {
       },
       { onConflict: "identifier, kind" }
     );
-  if (error) throw error;
+  if (error) {
+    console.warn("[login-throttle] resetThrottle DB error, allowing:", error.message);
+  }
 }
 
 /** Get both account and IP throttle state for a login request. */
