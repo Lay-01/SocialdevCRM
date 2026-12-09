@@ -23,6 +23,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const altchaRef = useRef(null);
+  const altchaPayloadRef = useRef("");
   const pollInterval = useRef(null);
 
   const [error, setError] = useState(null);
@@ -41,6 +42,36 @@ export default function Login() {
       if (pollInterval.current) clearInterval(pollInterval.current);
     };
   }, [authed, navigate, location.state]);
+
+  // The Altcha v3 widget keeps its payload in a hidden input inside its
+  // shadow DOM, which FormData cannot see. Capture the payload from the
+  // widget events instead (with the FormData value kept as a fallback).
+  useEffect(() => {
+    const widget = altchaRef.current;
+    if (!widget) return undefined;
+    const onVerified = (event) => {
+      const payload = event.detail?.payload;
+      if (typeof payload === "string" && payload) {
+        altchaPayloadRef.current = payload;
+      }
+    };
+    const onStateChange = (event) => {
+      const detail = event.detail ?? {};
+      if (detail.state === "verified") {
+        if (typeof detail.payload === "string" && detail.payload) {
+          altchaPayloadRef.current = detail.payload;
+        }
+      } else if (detail.state) {
+        altchaPayloadRef.current = "";
+      }
+    };
+    widget.addEventListener("verified", onVerified);
+    widget.addEventListener("statechange", onStateChange);
+    return () => {
+      widget.removeEventListener("verified", onVerified);
+      widget.removeEventListener("statechange", onStateChange);
+    };
+  }, []);
 
   // Poll lockout state to auto-re-enable when expired
   useEffect(() => {
@@ -66,8 +97,11 @@ export default function Login() {
     event.preventDefault();
     setError(null);
 
-    const altcha = new FormData(event.currentTarget).get("altcha");
-    if (typeof altcha !== "string" || !altcha) {
+    const formAltcha = new FormData(event.currentTarget).get("altcha");
+    const altcha =
+      altchaPayloadRef.current ||
+      (typeof formAltcha === "string" ? formAltcha : "");
+    if (!altcha) {
       setError("Please complete the security check before signing in.");
       return;
     }
@@ -105,6 +139,7 @@ export default function Login() {
         });
       }
       setError(message);
+      altchaPayloadRef.current = "";
       altchaRef.current?.reset?.();
     } finally {
       setBusy(false);
