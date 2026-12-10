@@ -29,7 +29,6 @@
     "@univerjs/preset-sheets-table": "^0.25.1",
     "@univerjs/presets": "^0.25.1",
     "altcha": "^3.8.0",
-    "dexie": "^4.4.7",
     "docx": "^9.16.2",
     "driver.js": "^1.14.0",
     "html2pdf.js": "^0.10.3",

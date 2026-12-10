@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { createUniver } from "@univerjs/presets";
 import sheetsCoreLocale from "@univerjs/preset-sheets-core/locales/en-US";
 import dataValidationLocale from "@univerjs/preset-sheets-data-validation/locales/en-US";
@@ -25,12 +24,9 @@ import { UniverSheetsFindReplacePreset } from "@univerjs/preset-sheets-find-repl
 import { UniverSheetsNotePreset } from "@univerjs/preset-sheets-note";
 import "@univerjs/presets/lib/styles/preset-sheets-core.css";
 import {
-  Save,
   Download,
   Upload,
-  FilePlus,
   Trash2,
-  Table as TableIcon,
   Maximize2,
   Minimize2,
   FileSpreadsheet,
@@ -41,7 +37,7 @@ import {
 } from "lucide-react";
 import { PageHeader, Card, Button, useToast } from "@/components/ui";
 import { usePageTitle } from "@/lib/hooks";
-import { listSheets, getSheet, saveSheet, deleteSheet, currentScopeKey } from "@/lib/db";
+import { SampleFeatureBanner, DownloadConfirmDialog, hasDownloadAck } from "@/components/office/SampleDownloadNotice";
 import {
   createBlankWorkbook,
   normalizeWorkbookSnapshot,
@@ -51,7 +47,6 @@ import {
   importSpreadsheet,
 } from "@/lib/officeSheets";
 
-function activeWorkbookKey() { return `tsd_office_active_workbook:${currentScopeKey()}`; }
 const UNIVER_LOCALES = {
   enUS: {
     ...sheetsCoreLocale,
@@ -91,28 +86,17 @@ export default function Sheets() {
   const fileRef = useRef(null);
   const imageFileRef = useRef(null);
 
-  const [sheets, setSheets] = useState([]);
-  const [currentId, setCurrentId] = useState(null);
   const [title, setTitle] = useState("Untitled spreadsheet");
   const [pendingSnapshot, setPendingSnapshot] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [searchParams] = useSearchParams();
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [downloadConfirmOpen, setDownloadConfirmOpen] = useState(false);
   const [univerError, setUniverError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [saveState, setSaveState] = useState("saved");
-  const autosaveTimerRef = useRef(null);
-  const handleSaveRef = useRef(null);
   const titleRef = useRef(title);
-  const currentIdRef = useRef(currentId);
 
   useEffect(() => {
     titleRef.current = title;
   }, [title]);
-
-  useEffect(() => {
-    currentIdRef.current = currentId;
-  }, [currentId]);
 
   // Exit fullscreen with Escape.
   useEffect(() => {
@@ -123,47 +107,6 @@ export default function Sheets() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  async function refresh() {
-    const rows = await listSheets();
-    setSheets(rows);
-    setLoading(false);
-  }
-
-  useEffect(() => {
-    refresh();
-  }, []);
-
-  // Handle ?new=1 or ?id=xxx from the Office hub. A previously autosaved
-  // workbook is recovered when the browser is refreshed on a new workbook URL.
-  useEffect(() => {
-    let cancelled = false;
-    async function resolveWorkbook() {
-      const id = searchParams.get("id");
-      const draftId = searchParams.get("new") ? localStorage.getItem(activeWorkbookKey()) : null;
-      const targetId = id || draftId;
-      if (targetId) {
-        const record = await getSheet(targetId);
-        if (cancelled || !record) return;
-        setCurrentId(targetId);
-        currentIdRef.current = targetId;
-        setTitle(record.title);
-        titleRef.current = record.title;
-        setPendingSnapshot(null);
-        setSaveState("saved");
-        return;
-      }
-      if (!cancelled && searchParams.get("new")) {
-        setCurrentId(null);
-        currentIdRef.current = null;
-        setPendingSnapshot(null);
-      }
-    }
-    resolveWorkbook();
-    return () => {
-      cancelled = true;
-    };
-  }, [searchParams]);
-
   // (Re)mount Univer whenever the active sheet or an imported snapshot changes.
   useEffect(() => {
     let cancelled = false;
@@ -171,15 +114,11 @@ export default function Sheets() {
     const container = containerRef.current;
 
     async function mount() {
-      let snapshot = pendingSnapshot;
-      if (!snapshot && currentId) {
-        const record = await getSheet(currentId);
-        snapshot = record?.data || null;
-      }
+      const snapshot0 = pendingSnapshot;
       // Univer does not create a visible grid when initialized without a
       // workbook. New workbooks must receive the same valid snapshot shape as
       // imported and recovered workbooks.
-      snapshot = normalizeWorkbookSnapshot(snapshot, titleRef.current);
+      const snapshot = normalizeWorkbookSnapshot(snapshot0, titleRef.current);
       if (cancelled || !container) return;
 
       // Wait one frame so the container has its final layout size before Univer measures it.
@@ -222,17 +161,6 @@ export default function Sheets() {
           univerRef.current = univer;
           univerAPI.current = api;
 
-          // Univer emits one command event for edits, formatting, paste,
-          // inserts, sheet changes, and undo/redo. Use it for local recovery.
-          const workbook = api.getActiveWorkbook();
-          const subscription = workbook?.onCommandExecuted?.(() => {
-            setSaveState("saving");
-            clearTimeout(autosaveTimerRef.current);
-            autosaveTimerRef.current = setTimeout(() => {
-              handleSaveRef.current?.({ silent: true });
-            }, 1200);
-          });
-          univerRef.current.__commandSubscription = subscription;
         } catch (err) {
           setUniverError(err?.message || String(err));
         }
@@ -245,7 +173,6 @@ export default function Sheets() {
       cancelled = true;
       if (frame) cancelAnimationFrame(frame);
       try {
-        univerRef.current?.__commandSubscription?.dispose?.();
         univerRef.current?.dispose?.();
       } catch {
         // ignore dispose errors
@@ -253,7 +180,7 @@ export default function Sheets() {
       univerRef.current = null;
       univerAPI.current = null;
     };
-  }, [currentId, pendingSnapshot, reloadKey]);
+  }, [pendingSnapshot, reloadKey]);
 
   function currentSnapshot() {
     try {
@@ -266,81 +193,27 @@ export default function Sheets() {
     }
   }
 
-  async function handleNew() {
-    clearTimeout(autosaveTimerRef.current);
-    setCurrentId(null);
-    currentIdRef.current = null;
-    localStorage.removeItem(activeWorkbookKey());
+  function handleNew() {
     setTitle("Untitled spreadsheet");
     titleRef.current = "Untitled spreadsheet";
     setPendingSnapshot(null);
-    setSaveState("saved");
     setReloadKey((k) => k + 1);
   }
 
-  async function handleOpen(id) {
-    const record = await getSheet(id);
-    if (!record) return;
-    setCurrentId(id);
-    currentIdRef.current = id;
-    setTitle(record.title);
-    titleRef.current = record.title;
-    setPendingSnapshot(null);
-    setSaveState("saved");
+  // Save means "download to this device" — nothing is stored in the CRM.
+  // The first download per browser shows a confirmation (see
+  // SampleDownloadNotice) unless the user opted out.
+  function doDownload() {
+    exportXlsx(currentSnapshot(), titleRef.current);
+    toast.success("Spreadsheet downloaded to your device.");
   }
 
-  async function handleSave({ silent = false } = {}) {
-    if (!univerAPI.current) return;
-    setSaveState("saving");
-    const snapshot = currentSnapshot();
-    try {
-      const record = await saveSheet({
-        id: currentIdRef.current,
-        title: titleRef.current.trim() || "Untitled spreadsheet",
-        data: snapshot,
-      });
-      setCurrentId(record.id);
-      currentIdRef.current = record.id;
-      localStorage.setItem(activeWorkbookKey(), record.id);
-      setPendingSnapshot(null);
-      setSaveState("saved");
-      if (!silent) toast.success("Spreadsheet saved locally.");
-      refresh();
-    } catch (error) {
-      setSaveState("failed");
-      if (!silent) toast.error(error.message || "Could not save spreadsheet locally.");
+  function handleSaveDownload() {
+    if (hasDownloadAck()) {
+      doDownload();
+    } else {
+      setDownloadConfirmOpen(true);
     }
-  }
-
-  handleSaveRef.current = handleSave;
-
-  async function handleDelete(id) {
-    const wasCurrent = currentIdRef.current === id;
-    // Update the visible list immediately instead of waiting for Dexie's
-    // readback, so deletion is reflected in the UI in the same event.
-    setSheets((items) => items.filter((sheet) => sheet.id !== id));
-    if (wasCurrent) await handleNew();
-
-    try {
-      const deleted = await deleteSheet(id);
-      if (!deleted) {
-        await refresh();
-        toast.error("That spreadsheet could not be deleted — it may belong to another account on this device.");
-        return;
-      }
-      if (localStorage.getItem(activeWorkbookKey()) === id) {
-        localStorage.removeItem(activeWorkbookKey());
-      }
-      toast.success("Spreadsheet deleted.");
-    } catch (error) {
-      await refresh();
-      toast.error(error.message || "Could not delete spreadsheet.");
-    }
-  }
-
-  function handleExport() {
-    exportXlsx(currentSnapshot(), title);
-    toast.success("XLSX exported.");
   }
 
   function handleExportCsv() {
@@ -383,21 +256,12 @@ export default function Sheets() {
         .buildAsync();
 
       worksheet.insertImages([image]);
-      setSaveState("saving");
       toast.success("Image inserted at its original size.");
     } catch (error) {
       toast.error(error.message || "Could not insert image.");
     } finally {
       event.target.value = "";
     }
-  }
-
-  function scheduleAutosave() {
-    setSaveState("saving");
-    clearTimeout(autosaveTimerRef.current);
-    autosaveTimerRef.current = setTimeout(() => {
-      handleSaveRef.current?.({ silent: true });
-    }, 1200);
   }
 
   function handleAddWorksheet() {
@@ -426,7 +290,6 @@ export default function Sheets() {
         toast.error("Could not add a worksheet. Please try again.");
         return;
       }
-      scheduleAutosave();
       toast.success(`Worksheet "${name}" added.`);
     } catch (error) {
       toast.error(error.message || "Could not add a worksheet.");
@@ -458,7 +321,6 @@ export default function Sheets() {
         toast.error(`Could not delete worksheet "${activeName}".`);
         return;
       }
-      scheduleAutosave();
       toast.success(`Worksheet "${activeName}" deleted.`);
     } catch (error) {
       toast.error(error.message || "Could not delete the worksheet.");
@@ -478,9 +340,6 @@ export default function Sheets() {
     if (!file) return;
     try {
       const snapshot = await importSpreadsheet(file);
-      setCurrentId(null);
-      currentIdRef.current = null;
-      localStorage.removeItem(activeWorkbookKey());
       const importedTitle = snapshot.name || "Imported";
       setTitle(importedTitle);
       titleRef.current = importedTitle;
@@ -502,69 +361,29 @@ export default function Sheets() {
           <div className="flex items-center gap-2">
             <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.tsv" hidden onChange={handleImport} />
             <input ref={imageFileRef} type="file" accept="image/*" hidden onChange={handleInsertImage} />
+            <Button size="sm" variant="outline" onClick={handleNew}>
+              <Plus size={14} /> New
+            </Button>
             <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
               <Upload size={14} /> Import
             </Button>
             <Button size="sm" variant="outline" onClick={() => imageFileRef.current?.click()}>
               <ImagePlus size={14} /> Image
             </Button>
-            <Button size="sm" variant="outline" onClick={handleExport}>
-              <Download size={14} /> Export XLSX
-            </Button>
             <Button size="sm" variant="outline" onClick={handleExportCsv}>
               <FileSpreadsheet size={14} /> CSV
             </Button>
-            <Button size="sm" onClick={() => handleSave()}>
-              <Save size={14} /> Save
+            <Button size="sm" onClick={handleSaveDownload}>
+              <Download size={14} /> Download
             </Button>
           </div>
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr]">
-        {/* Sheet list */}
-        <Card className="p-3">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              My Sheets
-            </span>
-            <Button size="sm" variant="ghost" onClick={handleNew}>
-              <FilePlus size={14} /> New
-            </Button>
-          </div>
-          <div className="space-y-1 max-h-[70vh] overflow-y-auto">
-            {loading ? (
-              <p className="text-xs text-slate-400 p-2">Loading…</p>
-            ) : sheets.length === 0 ? (
-              <p className="text-xs text-slate-400 p-2">No saved spreadsheets yet.</p>
-            ) : (
-              sheets.map((sheet) => (
-                <div
-                  key={sheet.id}
-                  className={`flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer ${
-                    currentId === sheet.id ? "bg-slate-100" : "hover:bg-slate-50"
-                  }`}
-                  onClick={() => handleOpen(sheet.id)}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <TableIcon size={14} className="text-slate-400 shrink-0" />
-                    <span className="text-xs text-slate-700 truncate">{sheet.title}</span>
-                  </div>
-                  <button
-                    className="text-slate-400 hover:text-rose-600"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDelete(sheet.id);
-                    }}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
+      <SampleFeatureBanner />
 
+      <div>
+        {/* Sheet list removed: spreadsheets are downloaded, not stored locally */}
         {/* Grid */}
         <Card
           className={
@@ -614,7 +433,7 @@ export default function Sheets() {
               TSV
             </Button>
             <span className="ml-auto text-[11px] text-slate-400">
-              {saveState === "saving" ? "Saving locally…" : saveState === "failed" ? "Save failed" : "Saved locally"}
+              Downloads to your device — not saved in the CRM
             </span>
           </div>
           <div
@@ -633,6 +452,12 @@ export default function Sheets() {
           </div>
         </Card>
       </div>
+
+      <DownloadConfirmDialog
+        open={downloadConfirmOpen}
+        onClose={() => setDownloadConfirmOpen(false)}
+        onConfirm={doDownload}
+      />
     </>
   );
 }

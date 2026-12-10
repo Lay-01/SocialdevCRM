@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Plus,
   FileText,
   Table as TableIcon,
-  Trash2,
   ChevronDown,
   Calculator,
   QrCode,
@@ -15,15 +14,10 @@ import {
   Files,
   Wrench,
 } from "lucide-react";
-import { PageHeader, Card, Button, useToast } from "@/components/ui";
+import { PageHeader, Card, Button } from "@/components/ui";
 import { usePageTitle } from "@/lib/hooks";
 import { usePermissions } from "@/lib/permissions";
-import {
-  listDocuments,
-  deleteDocument,
-  listSheets,
-  deleteSheet,
-} from "@/lib/db";
+import { SampleFeatureBanner } from "@/components/office/SampleDownloadNotice";
 import DocumentUtilities from "./DocumentUtilities";
 import OfficeAdvancedTools from "./OfficeAdvancedTools";
 import "./office.css";
@@ -40,63 +34,25 @@ const OFFICE_TOOLS = [
 export default function Office() {
   usePageTitle("Office");
   const navigate = useNavigate();
-  const { toast } = useToast();
   const { can } = usePermissions();
-  const [docs, setDocs] = useState([]);
-  const [sheets, setSheets] = useState([]);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [activeTool, setActiveTool] = useState(null);
-
-  async function refresh() {
-    const [d, s] = await Promise.all([
-      can("documents", "read") ? listDocuments() : [],
-      can("sheets", "read") ? listSheets() : [],
-    ]);
-    setDocs(d);
-    setSheets(s);
-    setLoading(false);
-  }
-
-  useEffect(() => {
-    refresh();
-  }, []);
 
   function newDocument() {
     setMenuOpen(false);
-    navigate("/documents?new=1");
+    navigate("/documents");
   }
 
   function newSheet() {
     setMenuOpen(false);
-    navigate("/sheets?new=1");
-  }
-
-  async function removeDoc(id) {
-    const deleted = await deleteDocument(id);
-    if (!deleted) {
-      toast.error("That document could not be deleted — it may belong to another account on this device.");
-    } else {
-      toast.success("Document deleted.");
-    }
-    refresh();
-  }
-
-  async function removeSheet(id) {
-    const deleted = await deleteSheet(id);
-    if (!deleted) {
-      toast.error("That spreadsheet could not be deleted — it may belong to another account on this device.");
-    } else {
-      toast.success("Spreadsheet deleted.");
-    }
-    refresh();
+    navigate("/sheets");
   }
 
   return (
     <>
       <PageHeader
         title="Office"
-        description="Create and manage documents and spreadsheets — saved locally on your device."
+        description="Create documents and spreadsheets — download to save on your device."
         actions={
           <div className="relative">
             <Button size="sm" onClick={() => setMenuOpen((v) => !v)}>
@@ -130,6 +86,7 @@ export default function Office() {
       />
 
       <div className="space-y-6">
+        <SampleFeatureBanner />
         {/* Documents section */}
         {can("documents", "read") && (
         <Card className="p-4">
@@ -137,48 +94,12 @@ export default function Office() {
             <div className="flex items-center gap-2">
               <FileText size={16} className="text-slate-400" />
               <span className="text-sm font-semibold text-slate-900">Documents</span>
-              <span className="text-[10px] text-slate-400">{docs.length}</span>
-            </div>
+                          </div>
             <Button size="sm" variant="ghost" onClick={newDocument} disabled={!can("documents", "write")}>
               <Plus size={14} /> New
             </Button>
           </div>
-          {loading ? (
-            <p className="text-xs text-slate-400">Loading…</p>
-          ) : docs.length === 0 ? (
-            <p className="text-xs text-slate-400">No documents yet. Click Create to add one.</p>
-          ) : (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {docs.map((doc) => (
-                <div
-                  key={doc.id}
-                  className="flex items-center justify-between px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
-                  onClick={() => navigate(`/documents?id=${doc.id}`)}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <FileText size={15} className="text-slate-400 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-slate-700 truncate">{doc.title}</p>
-                      <p className="text-[10px] text-slate-400">
-                        {new Date(doc.updatedAt).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                  {can("documents", "delete") && (
-                  <button
-                    className="text-slate-400 hover:text-rose-600 ml-2"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeDoc(doc.id);
-                    }}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+          <p className="text-xs text-slate-400">Create a document, write it, then download it to your device when you save.</p>
         </Card>
         )}
 
@@ -189,48 +110,12 @@ export default function Office() {
             <div className="flex items-center gap-2">
               <TableIcon size={16} className="text-slate-400" />
               <span className="text-sm font-semibold text-slate-900">Spreadsheets</span>
-              <span className="text-[10px] text-slate-400">{sheets.length}</span>
-            </div>
+                          </div>
             <Button size="sm" variant="ghost" onClick={newSheet} disabled={!can("sheets", "write")}>
               <Plus size={14} /> New
             </Button>
           </div>
-          {loading ? (
-            <p className="text-xs text-slate-400">Loading…</p>
-          ) : sheets.length === 0 ? (
-            <p className="text-xs text-slate-400">No spreadsheets yet. Click Create to add one.</p>
-          ) : (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {sheets.map((sheet) => (
-                <div
-                  key={sheet.id}
-                  className="flex items-center justify-between px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer"
-                  onClick={() => navigate(`/sheets?id=${sheet.id}`)}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <TableIcon size={15} className="text-slate-400 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-slate-700 truncate">{sheet.title}</p>
-                      <p className="text-[10px] text-slate-400">
-                        {new Date(sheet.updatedAt).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                  {can("sheets", "delete") && (
-                  <button
-                    className="text-slate-400 hover:text-rose-600 ml-2"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeSheet(sheet.id);
-                    }}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
+          <p className="text-xs text-slate-400">Create a spreadsheet, add/delete worksheet tabs as needed, then download it to your device when you save.</p>
         </Card>
         )}
 

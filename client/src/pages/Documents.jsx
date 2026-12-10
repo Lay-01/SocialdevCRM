@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useRef, useState } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
@@ -23,34 +22,21 @@ import {
   Table as TableIcon,
   Undo2,
   Redo2,
-  Save,
   Download,
   Upload,
   FilePlus,
-  Trash2,
-  FileText,
 } from "lucide-react";
 import { PageHeader, Card, Button, useToast } from "@/components/ui";
 import { usePageTitle } from "@/lib/hooks";
-import { usePermissions } from "@/lib/permissions";
-import {
-  listDocuments,
-  getDocument,
-  saveDocument,
-  deleteDocument,
-} from "@/lib/db";
+import { SampleFeatureBanner, DownloadConfirmDialog, hasDownloadAck } from "@/components/office/SampleDownloadNotice";
 import { exportDocx, exportPdf, importDocx } from "@/lib/officeDocuments";
 
 export default function Documents() {
   usePageTitle("Documents");
   const { toast } = useToast();
-  const { can } = usePermissions();
-  const [docs, setDocs] = useState([]);
-  const [currentId, setCurrentId] = useState(null);
   const [title, setTitle] = useState("Untitled document");
-  const [loading, setLoading] = useState(true);
+  const [downloadConfirmOpen, setDownloadConfirmOpen] = useState(false);
   const fileRef = useRef(null);
-  const [searchParams] = useSearchParams();
 
   const editor = useEditor({
     extensions: [
@@ -76,69 +62,25 @@ export default function Documents() {
     },
   });
 
-  async function refresh() {
-    const rows = await listDocuments();
-    setDocs(rows);
-    setLoading(false);
-  }
-
-  useEffect(() => {
-    refresh();
-  }, []);
-
-  // Handle ?new=1 or ?id=xxx from the Office hub.
-  useEffect(() => {
-    if (!editor) return;
-    const id = searchParams.get("id");
-    if (id) {
-      handleOpen(id);
-    } else if (searchParams.get("new")) {
-      handleNew();
-    }
-  }, [editor, searchParams]);
-
-  async function handleNew() {
-    setCurrentId(null);
+  function handleNew() {
     setTitle("Untitled document");
     editor?.commands.setContent("");
   }
 
-  async function handleOpen(id) {
-    const doc = await getDocument(id);
-    if (!doc || !editor) return;
-    setCurrentId(doc.id);
-    setTitle(doc.title);
-    editor.commands.setContent(doc.content || "");
-  }
-
-  async function handleSave() {
+  // Save means "download to this device" — nothing is stored in the CRM.
+  function handleSaveDownload() {
     if (!editor) return;
-    const record = await saveDocument({
-      id: currentId,
-      title: title.trim() || "Untitled document",
-      content: editor.getHTML(),
-    });
-    setCurrentId(record.id);
-    toast.success("Document saved locally.");
-    refresh();
-  }
-
-  async function handleDelete(id) {
-    const deleted = await deleteDocument(id);
-    if (!deleted) {
-      toast.error("That document could not be deleted — it may belong to another account on this device.");
-      refresh();
-      return;
+    if (hasDownloadAck()) {
+      handleExportDocx();
+    } else {
+      setDownloadConfirmOpen(true);
     }
-    if (currentId === id) handleNew();
-    toast.success("Document deleted.");
-    refresh();
   }
 
   async function handleExportDocx() {
     if (!editor) return;
     await exportDocx(editor.getJSON(), title);
-    toast.success("DOCX exported.");
+    toast.success("Document downloaded to your device.");
   }
 
   async function handleExportPdf() {
@@ -154,7 +96,6 @@ export default function Documents() {
       const { html, warnings } = await importDocx(file);
       editor.commands.setContent(html);
       setTitle(file.name.replace(/\.[^.]+$/, ""));
-      setCurrentId(null);
       if (warnings?.length) {
         toast.message?.(`${warnings.length} import warning(s) — some formatting may differ.`);
       } else {
@@ -187,71 +128,30 @@ export default function Documents() {
     <>
       <PageHeader
         title="Documents"
-        description="Write and format documents locally. Export to Word or PDF."
+        description="Write and format documents, then download to save. Import a DOCX to edit it."
         actions={
           <div className="flex items-center gap-2">
             <input ref={fileRef} type="file" accept=".docx" hidden onChange={handleImport} />
             <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
               <Upload size={14} /> Import
             </Button>
-            <Button size="sm" variant="outline" onClick={handleExportDocx}>
-              <Download size={14} /> DOCX
-            </Button>
             <Button size="sm" variant="outline" onClick={handleExportPdf}>
               <Download size={14} /> PDF
             </Button>
-            <Button size="sm" onClick={handleSave}>
-              <Save size={14} /> Save
+            <Button size="sm" variant="outline" onClick={handleNew}>
+              <FilePlus size={14} /> New
+            </Button>
+            <Button size="sm" onClick={handleSaveDownload}>
+              <Download size={14} /> Download
             </Button>
           </div>
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr]">
-        {/* Document list */}
-        <Card className="p-3">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              My Documents
-            </span>
-            <Button size="sm" variant="ghost" onClick={handleNew} disabled={!can("documents", "write")}>
-              <FilePlus size={14} /> New
-            </Button>
-          </div>
-          <div className="space-y-1 max-h-[70vh] overflow-y-auto">
-            {loading ? (
-              <p className="text-xs text-slate-400 p-2">Loading…</p>
-            ) : docs.length === 0 ? (
-              <p className="text-xs text-slate-400 p-2">No saved documents yet.</p>
-            ) : (
-              docs.map((doc) => (
-                <div
-                  key={doc.id}
-                  className={`flex items-center justify-between px-2 py-1.5 rounded-lg cursor-pointer ${
-                    currentId === doc.id ? "bg-slate-100" : "hover:bg-slate-50"
-                  }`}
-                  onClick={() => handleOpen(doc.id)}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <FileText size={14} className="text-slate-400 shrink-0" />
-                    <span className="text-xs text-slate-700 truncate">{doc.title}</span>
-                  </div>
-                  <button
-                    className="text-slate-400 hover:text-rose-600"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDelete(doc.id);
-                    }}
-                    disabled={!can("documents", "delete")}
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
+      <SampleFeatureBanner />
 
+      <div>
+        {/* Document list removed: documents are downloaded, not stored locally */}
         {/* Editor */}
         <Card className="p-0 overflow-hidden">
           <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-200">
@@ -310,6 +210,12 @@ export default function Documents() {
           <EditorContent editor={editor} />
         </Card>
       </div>
+
+      <DownloadConfirmDialog
+        open={downloadConfirmOpen}
+        onClose={() => setDownloadConfirmOpen(false)}
+        onConfirm={() => handleExportDocx()}
+      />
     </>
   );
 }
