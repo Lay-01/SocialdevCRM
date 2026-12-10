@@ -73,14 +73,22 @@ export default function Office() {
   }
 
   async function removeDoc(id) {
-    await deleteDocument(id);
-    toast.success("Document deleted.");
+    const deleted = await deleteDocument(id);
+    if (!deleted) {
+      toast.error("That document could not be deleted — it may belong to another account on this device.");
+    } else {
+      toast.success("Document deleted.");
+    }
     refresh();
   }
 
   async function removeSheet(id) {
-    await deleteSheet(id);
-    toast.success("Spreadsheet deleted.");
+    const deleted = await deleteSheet(id);
+    if (!deleted) {
+      toast.error("That spreadsheet could not be deleted — it may belong to another account on this device.");
+    } else {
+      toast.success("Spreadsheet deleted.");
+    }
     refresh();
   }
 

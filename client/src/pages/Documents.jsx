@@ -124,7 +124,12 @@ export default function Documents() {
   }
 
   async function handleDelete(id) {
-    await deleteDocument(id);
+    const deleted = await deleteDocument(id);
+    if (!deleted) {
+      toast.error("That document could not be deleted — it may belong to another account on this device.");
+      refresh();
+      return;
+    }
     if (currentId === id) handleNew();
     toast.success("Document deleted.");
     refresh();

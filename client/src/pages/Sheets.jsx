@@ -322,7 +322,12 @@ export default function Sheets() {
     if (wasCurrent) await handleNew();
 
     try {
-      await deleteSheet(id);
+      const deleted = await deleteSheet(id);
+      if (!deleted) {
+        await refresh();
+        toast.error("That spreadsheet could not be deleted — it may belong to another account on this device.");
+        return;
+      }
       if (localStorage.getItem(activeWorkbookKey()) === id) {
         localStorage.removeItem(activeWorkbookKey());
       }
@@ -387,12 +392,77 @@ export default function Sheets() {
     }
   }
 
+  function scheduleAutosave() {
+    setSaveState("saving");
+    clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = setTimeout(() => {
+      handleSaveRef.current?.({ silent: true });
+    }, 1200);
+  }
+
   function handleAddWorksheet() {
     const workbook = univerAPI.current?.getActiveWorkbook?.();
-    if (!workbook?.insertSheet) return;
-    const count = workbook.getSheets?.().length || 0;
-    workbook.insertSheet(`Sheet${count + 1}`);
-    setSaveState("saving");
+    if (!workbook?.insertSheet) {
+      toast.error("The spreadsheet is still loading. Try again in a moment.");
+      return;
+    }
+    try {
+      const existing = workbook.getSheets?.() || [];
+      // Count-based names collide after deletions (Sheet2 deleted, next add
+      // tries Sheet2 again) and Univer silently rejects duplicate names,
+      // so pick the first unused SheetN.
+      const names = new Set(
+        existing.map((sheet) => sheet.getSheetName?.() || sheet.name).filter(Boolean)
+      );
+      let suffix = existing.length + 1;
+      let name = `Sheet${suffix}`;
+      while (names.has(name)) {
+        suffix += 1;
+        name = `Sheet${suffix}`;
+      }
+      workbook.insertSheet(name);
+      const after = workbook.getSheets?.().length || 0;
+      if (after <= existing.length) {
+        toast.error("Could not add a worksheet. Please try again.");
+        return;
+      }
+      scheduleAutosave();
+      toast.success(`Worksheet "${name}" added.`);
+    } catch (error) {
+      toast.error(error.message || "Could not add a worksheet.");
+    }
+  }
+
+  function handleDeleteWorksheet() {
+    const workbook = univerAPI.current?.getActiveWorkbook?.();
+    if (!workbook?.deleteSheet) {
+      toast.error("The spreadsheet is still loading. Try again in a moment.");
+      return;
+    }
+    try {
+      const existing = workbook.getSheets?.() || [];
+      if (existing.length <= 1) {
+        toast.error("A spreadsheet must keep at least one worksheet.");
+        return;
+      }
+      const active = workbook.getActiveSheet?.();
+      const activeId = active?.getSheetId?.();
+      if (!activeId) {
+        toast.error("No active worksheet to delete.");
+        return;
+      }
+      const activeName = active?.getSheetName?.() || "Active worksheet";
+      const removed = workbook.deleteSheet(activeId);
+      const after = workbook.getSheets?.().length || 0;
+      if (!removed || after >= existing.length) {
+        toast.error(`Could not delete worksheet "${activeName}".`);
+        return;
+      }
+      scheduleAutosave();
+      toast.success(`Worksheet "${activeName}" deleted.`);
+    } catch (error) {
+      toast.error(error.message || "Could not delete the worksheet.");
+    }
   }
 
   function handleUndo() {
@@ -536,6 +606,9 @@ export default function Sheets() {
             <span className="mx-1 h-5 w-px bg-slate-200" />
             <Button size="sm" variant="ghost" onClick={handleAddWorksheet}>
               <Plus size={14} /> Add sheet
+            </Button>
+            <Button size="sm" variant="ghost" onClick={handleDeleteWorksheet}>
+              <Trash2 size={14} /> Delete sheet
             </Button>
             <Button size="sm" variant="ghost" onClick={handleExportTsv}>
               TSV
