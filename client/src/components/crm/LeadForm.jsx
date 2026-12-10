@@ -79,9 +79,12 @@ export default function LeadForm({ onSubmit, saving = false, submitLabel = "Save
       return;
     }
     try {
+      // countryCode is a UI-only field merged into `phone`; it must not be
+      // sent to the API (the server schema is strict and rejects it).
+      const { countryCode, ...fields } = form;
       const values = {
-        ...form,
-        phone: `${form.countryCode}${digitsOnly(form.phone)}`,
+        ...fields,
+        phone: `${countryCode}${digitsOnly(form.phone)}`,
       };
       await onSubmit(values);
     } catch (cause) {

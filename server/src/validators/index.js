@@ -12,6 +12,10 @@ const SOURCE_VALUES = ["instagram", "linkedin", "whatsapp", "cold_email", "refer
 const SERVICE_VALUES = [
   "social_media_management",
   "web_development",
+  "web_design",
+  "wordpress",
+  "ui_ux",
+  "ai_services",
   "seo",
   "graphic_design",
   "video_editing",
